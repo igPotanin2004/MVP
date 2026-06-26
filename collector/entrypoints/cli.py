@@ -39,6 +39,7 @@ async def run_backfill() -> int:
 
 
 async def run_collect() -> dict[str, int]:
+    logger.info("run_collect: opening DB session")
     async with get_session() as session:
         weather_gateway = OpenMeteoGateway()
         bike_gateway = CityBikesGateway()
@@ -72,6 +73,7 @@ async def log_current_state() -> None:
 
 
 async def bootstrap_and_collect() -> dict[str, int]:
+    logger.info("Bootstrap: starting")
     backfill_added = 0
     if await should_run_backfill():
         logger.info("Weather tables are empty, running initial backfill")
@@ -82,6 +84,7 @@ async def bootstrap_and_collect() -> dict[str, int]:
     result = await run_collect()
     result["backfill_rows"] = backfill_added
     await log_current_state()
+    logger.info("Bootstrap: finished %s", result)
     return result
 
 

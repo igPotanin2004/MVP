@@ -1,4 +1,35 @@
 .venv/
 __pycache__/
 *.pyc
-poetry.lock
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local datasets, notebooks, and model artifacts (not versioned)
+data/
+notebooks/
+docs/
+models/*.joblib
+
+# Cached downloads
+*.parquet
+
+# Ad-hoc root exports
+/weather_*.csv
+/*.html
+
+# Scratch files
+Untitled*
+**/Untitled
+
+# Media exports not used by the app
+*.mp4
+
+# Notebook and tooling caches
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log

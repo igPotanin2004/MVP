@@ -10,6 +10,18 @@ dependencies = [
   "httpx>=0.27.0,<1.0.0",
   "psycopg[binary]",
   "sqlalchemy",
+  "numpy",
+  "pandas",
+  "pyarrow",
+  "matplotlib",
+  "seaborn",
+  "scikit-learn",
+  "joblib",
+  "fastapi",
+  "uvicorn[standard]",
+  "streamlit",
+  "ipykernel",
+  "jupyter",
 ]
 
 [tool.poetry]
@@ -22,6 +34,18 @@ apscheduler = ">=3.10.0,<4.0.0"
 httpx = ">=0.27.0,<1.0.0"
 psycopg = {extras = ["binary"], version = "*"}
 sqlalchemy = "*"
+numpy = "*"
+pandas = "*"
+pyarrow = "*"
+matplotlib = "*"
+seaborn = "*"
+scikit-learn = "*"
+joblib = "*"
+fastapi = "*"
+uvicorn = {extras = ["standard"], version = "*"}
+streamlit = "*"
+ipykernel = "*"
+jupyter = "*"
 
 [build-system]
 requires = ["poetry-core>=1.9.0"]

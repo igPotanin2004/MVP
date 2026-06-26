@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from collector.domain.dtos import BikeWeatherHourlyRecord
 from collector.domain.protocols import BikeWeatherHourlyRepositoryProtocol
 from collector.infrastructure.models import BikeSnapshot, BikeWeatherHourly, WeatherHourly
+from collector.infrastructure.repositories.batching import batched
 
 
 class SqlAlchemyBikeWeatherHourlyRepository(BikeWeatherHourlyRepositoryProtocol):
@@ -18,33 +19,37 @@ class SqlAlchemyBikeWeatherHourlyRepository(BikeWeatherHourlyRepositoryProtocol)
         if not rows:
             return 0
 
-        stmt = insert(BikeWeatherHourly).values([row.__dict__ for row in rows])
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_bike_weather_hourly_city_station_hour",
-            set_={
-                "station_name": stmt.excluded.station_name,
-                "network": stmt.excluded.network,
-                "latitude": stmt.excluded.latitude,
-                "longitude": stmt.excluded.longitude,
-                "snapshots_in_hour": stmt.excluded.snapshots_in_hour,
-                "avg_free_bikes": stmt.excluded.avg_free_bikes,
-                "avg_empty_slots": stmt.excluded.avg_empty_slots,
-                "avg_capacity": stmt.excluded.avg_capacity,
-                "avg_occupancy": stmt.excluded.avg_occupancy,
-                "min_free_bikes": stmt.excluded.min_free_bikes,
-                "max_free_bikes": stmt.excluded.max_free_bikes,
-                "temperature_c": stmt.excluded.temperature_c,
-                "humidity_pct": stmt.excluded.humidity_pct,
-                "precipitation_mm": stmt.excluded.precipitation_mm,
-                "wind_speed_ms": stmt.excluded.wind_speed_ms,
-                "pressure_hpa": stmt.excluded.pressure_hpa,
-                "weather_source": stmt.excluded.weather_source,
-                "bike_last_collected_at": stmt.excluded.bike_last_collected_at,
-                "weather_collected_at": stmt.excluded.weather_collected_at,
-            },
-        )
-        await self._session.execute(stmt)
-        return len(rows)
+        total = 0
+        payload = [row.__dict__ for row in rows]
+        for chunk in batched(payload):
+            stmt = insert(BikeWeatherHourly).values(list(chunk))
+            stmt = stmt.on_conflict_do_update(
+                constraint="uq_bike_weather_hourly_city_station_hour",
+                set_={
+                    "station_name": stmt.excluded.station_name,
+                    "network": stmt.excluded.network,
+                    "latitude": stmt.excluded.latitude,
+                    "longitude": stmt.excluded.longitude,
+                    "snapshots_in_hour": stmt.excluded.snapshots_in_hour,
+                    "avg_free_bikes": stmt.excluded.avg_free_bikes,
+                    "avg_empty_slots": stmt.excluded.avg_empty_slots,
+                    "avg_capacity": stmt.excluded.avg_capacity,
+                    "avg_occupancy": stmt.excluded.avg_occupancy,
+                    "min_free_bikes": stmt.excluded.min_free_bikes,
+                    "max_free_bikes": stmt.excluded.max_free_bikes,
+                    "temperature_c": stmt.excluded.temperature_c,
+                    "humidity_pct": stmt.excluded.humidity_pct,
+                    "precipitation_mm": stmt.excluded.precipitation_mm,
+                    "wind_speed_ms": stmt.excluded.wind_speed_ms,
+                    "pressure_hpa": stmt.excluded.pressure_hpa,
+                    "weather_source": stmt.excluded.weather_source,
+                    "bike_last_collected_at": stmt.excluded.bike_last_collected_at,
+                    "weather_collected_at": stmt.excluded.weather_collected_at,
+                },
+            )
+            await self._session.execute(stmt)
+            total += len(chunk)
+        return total
 
     async def build_hourly_rows(self, since: datetime | None = None) -> list[BikeWeatherHourlyRecord]:
         bike_filters = []

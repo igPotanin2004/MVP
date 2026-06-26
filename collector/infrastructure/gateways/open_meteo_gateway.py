@@ -1,3 +1,5 @@
+import logging
+import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -7,18 +9,42 @@ from collector.core.settings import ARCHIVE_URL, FORECAST_URL, HOURLY_VARIABLES,
 from collector.domain.dtos import WeatherRecord
 from collector.domain.protocols import WeatherGatewayProtocol
 
+logger = logging.getLogger(__name__)
+
 
 class OpenMeteoGateway(WeatherGatewayProtocol):
     async def _request_json(self, url: str, params: dict) -> dict | None:
+        label = f"{params.get('latitude')},{params.get('longitude')} {params.get('start_date', '')}-{params.get('end_date', '')}".strip()
         for attempt in range(1, settings.api_retries + 1):
+            logger.info(
+                "Open-Meteo GET attempt %s/%s (timeout=%ss) %s",
+                attempt,
+                settings.api_retries,
+                settings.api_timeout_seconds,
+                label or url,
+            )
+            started = time.perf_counter()
             try:
                 async with httpx.AsyncClient(timeout=settings.api_timeout_seconds) as client:
                     response = await client.get(url, params=params)
                     response.raise_for_status()
+                    elapsed = time.perf_counter() - started
+                    logger.info("Open-Meteo GET ok in %.1fs %s", elapsed, label or url)
                     return response.json()
-            except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError):
+            except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError) as exc:
+                elapsed = time.perf_counter() - started
+                logger.warning(
+                    "Open-Meteo GET failed in %.1fs (attempt %s/%s) %s — %s",
+                    elapsed,
+                    attempt,
+                    settings.api_retries,
+                    label or url,
+                    exc,
+                )
                 if attempt < settings.api_retries:
+                    logger.info("Open-Meteo retry in %ss", settings.retry_sleep_seconds)
                     await self._sleep(settings.retry_sleep_seconds)
+        logger.error("Open-Meteo GET gave up after %s attempts: %s", settings.api_retries, label or url)
         return None
 
     async def _sleep(self, seconds: int) -> None:
@@ -88,8 +114,11 @@ class OpenMeteoGateway(WeatherGatewayProtocol):
         }
         payload = await self._request_json(ARCHIVE_URL, params)
         if payload is None:
+            logger.warning("Open-Meteo archive returned no data for %s", city.name)
             return []
-        return self._parse_rows(payload, city, "open-meteo-archive", collected_at, min_observed_at=min_observed_at)
+        rows = self._parse_rows(payload, city, "open-meteo-archive", collected_at, min_observed_at=min_observed_at)
+        logger.info("Open-Meteo archive %s: parsed %s hourly rows", city.name, len(rows))
+        return rows
 
     async def fetch_forecast(
         self,
@@ -108,5 +137,8 @@ class OpenMeteoGateway(WeatherGatewayProtocol):
         }
         payload = await self._request_json(FORECAST_URL, params)
         if payload is None:
+            logger.warning("Open-Meteo forecast returned no data for %s", city.name)
             return []
-        return self._parse_rows(payload, city, "open-meteo-forecast", collected_at, min_observed_at=min_observed_at)
+        rows = self._parse_rows(payload, city, "open-meteo-forecast", collected_at, min_observed_at=min_observed_at)
+        logger.info("Open-Meteo forecast %s: parsed %s hourly rows", city.name, len(rows))
+        return rows

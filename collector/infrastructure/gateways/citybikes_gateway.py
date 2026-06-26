@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -23,15 +24,35 @@ class CityBikesGateway(BikeNetworkGatewayProtocol):
 
     async def _request_json(self, url: str) -> dict | None:
         for attempt in range(1, settings.api_retries + 1):
+            logger.info(
+                "CityBikes GET attempt %s/%s (timeout=%ss): %s",
+                attempt,
+                settings.api_retries,
+                settings.api_timeout_seconds,
+                url,
+            )
+            started = time.perf_counter()
             try:
                 async with httpx.AsyncClient(timeout=settings.api_timeout_seconds) as client:
                     response = await client.get(url)
                     response.raise_for_status()
+                    elapsed = time.perf_counter() - started
+                    logger.info("CityBikes GET ok in %.1fs: %s", elapsed, url)
                     return response.json()
             except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError) as exc:
-                logger.warning("CityBikes request failed (attempt %s/%s): %s", attempt, settings.api_retries, exc)
+                elapsed = time.perf_counter() - started
+                logger.warning(
+                    "CityBikes GET failed in %.1fs (attempt %s/%s): %s — %s",
+                    elapsed,
+                    attempt,
+                    settings.api_retries,
+                    url,
+                    exc,
+                )
                 if attempt < settings.api_retries:
+                    logger.info("CityBikes retry in %ss", settings.retry_sleep_seconds)
                     await self._sleep(settings.retry_sleep_seconds)
+        logger.error("CityBikes GET gave up after %s attempts: %s", settings.api_retries, url)
         return None
 
     def _station_key(self, city: str, station_id: str | None, latitude: float, longitude: float) -> str:

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from collector.domain.dtos import BikeSnapshotRecord
 from collector.domain.protocols import BikeSnapshotRepositoryProtocol
 from collector.infrastructure.models import BikeSnapshot
+from collector.infrastructure.repositories.batching import batched
 
 
 class SqlAlchemyBikeSnapshotRepository(BikeSnapshotRepositoryProtocol):
@@ -26,27 +27,30 @@ class SqlAlchemyBikeSnapshotRepository(BikeSnapshotRepositoryProtocol):
                 item["raw_payload"] = json.dumps(item["raw_payload"], ensure_ascii=True)
             payload.append(item)
 
-        stmt = insert(BikeSnapshot).values(payload)
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_bike_snapshots_city_station_time",
-            set_={
-                "city_raw": stmt.excluded.city_raw,
-                "network": stmt.excluded.network,
-                "station_id": stmt.excluded.station_id,
-                "station_name": stmt.excluded.station_name,
-                "latitude": stmt.excluded.latitude,
-                "longitude": stmt.excluded.longitude,
-                "snapshot_hour": stmt.excluded.snapshot_hour,
-                "free_bikes": stmt.excluded.free_bikes,
-                "empty_slots": stmt.excluded.empty_slots,
-                "capacity": stmt.excluded.capacity,
-                "occupancy": stmt.excluded.occupancy,
-                "collected_at": stmt.excluded.collected_at,
-                "raw_payload": stmt.excluded.raw_payload,
-            },
-        )
-        await self._session.execute(stmt)
-        return len(rows)
+        total = 0
+        for chunk in batched(payload):
+            chunk_stmt = insert(BikeSnapshot).values(list(chunk))
+            chunk_stmt = chunk_stmt.on_conflict_do_update(
+                constraint="uq_bike_snapshots_city_station_time",
+                set_={
+                    "city_raw": chunk_stmt.excluded.city_raw,
+                    "network": chunk_stmt.excluded.network,
+                    "station_id": chunk_stmt.excluded.station_id,
+                    "station_name": chunk_stmt.excluded.station_name,
+                    "latitude": chunk_stmt.excluded.latitude,
+                    "longitude": chunk_stmt.excluded.longitude,
+                    "snapshot_hour": chunk_stmt.excluded.snapshot_hour,
+                    "free_bikes": chunk_stmt.excluded.free_bikes,
+                    "empty_slots": chunk_stmt.excluded.empty_slots,
+                    "capacity": chunk_stmt.excluded.capacity,
+                    "occupancy": chunk_stmt.excluded.occupancy,
+                    "collected_at": chunk_stmt.excluded.collected_at,
+                    "raw_payload": chunk_stmt.excluded.raw_payload,
+                },
+            )
+            await self._session.execute(chunk_stmt)
+            total += len(chunk)
+        return total
 
     async def get_latest_snapshot_time(self, city: str) -> datetime | None:
         stmt = (

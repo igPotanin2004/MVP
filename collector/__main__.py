@@ -23,7 +23,7 @@ def run_scheduler() -> None:
         next_run_time=datetime.now(ZoneInfo("UTC")),
     )
     logger.info(
-        "Scheduler started: collect every %s minutes",
+        "Scheduler started: collect every %s minutes (next run immediately)",
         settings.collect_interval_minutes,
     )
     logger.info("Press Ctrl+C to stop")

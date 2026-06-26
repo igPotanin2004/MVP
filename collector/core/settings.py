@@ -78,7 +78,7 @@ class RuntimeSettings:
     backfill_minute: int = int(os.getenv("BACKFILL_MINUTE", "30"))
     collect_interval_minutes: int = int(os.getenv("COLLECT_INTERVAL_MINUTES", "60"))
     request_delay_seconds: int = int(os.getenv("REQUEST_DELAY_SECONDS", "5"))
-    api_timeout_seconds: int = int(os.getenv("API_TIMEOUT_SECONDS", "60"))
+    api_timeout_seconds: int = int(os.getenv("API_TIMEOUT_SECONDS", "120"))
     api_retries: int = int(os.getenv("API_RETRIES", "3"))
     retry_sleep_seconds: int = int(os.getenv("RETRY_SLEEP_SECONDS", "15"))
     postgres_db: str = os.getenv("POSTGRES_DB", os.getenv("POSTGRESQL_DATABASE", "urbanflow"))

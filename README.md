@@ -1,103 +1,81 @@
-🚲 UrbanFlow USA — краткое ТЗ
-Идея
+# UrbanFlow
 
-Сервис анализирует, как погода влияет на доступность велосипедов в городских bike-sharing системах США.
+Мониторинг и прогноз bike-sharing систем в США.
 
-Источники данных
-1. CityBikes API
+Подробное описание проекта: [PROJECT.md](PROJECT.md).
 
-Получаем:
+---
 
-город
-станция
-координаты
-free_bikes
-empty_slots
-timestamp
-2. Open-Meteo API
+## Быстрый запуск
 
-Получаем:
+### 1. Клонировать репозиторий
 
-температура
-влажность
-ветер
-осадки
-давление
-Архитектура
-CityBikes API
-      +
-Open-Meteo API
-      ↓
-Collector
-      ↓
-PostgreSQL
-      ↓
-ML Models
-      ↓
-FastAPI
-      ↓
-Streamlit
+```bash
+git clone <url-репозитория>
+cd MVP
+```
 
-Полностью соответствует архитектуре проекта DataPulse.
+### 2. Создать `.env`
 
-ML-задачи
-1. Регрессия
+В корне проекта должен быть файл `.env` с настройками Postgres, PgBouncer и портов (`API_PORT`, `UI_PORT` и т.д.).
 
-Предсказать:
+### 3. Скопировать веса модели
 
-Количество доступных велосипедов через 1 час
+Положите готовый артефакт в:
 
-Метрики:
+```text
+models/baseline_rf_v1.joblib
+```
 
-MAE
-RMSE
-2. Классификация
+Файл не коммитится в репозиторий. Его можно взять из артефактов проекта или сгенерировать локально (см. раздел «Переобучение модели» ниже).
 
-Предсказать:
+Без этого файла контейнер `api` не запустится.
 
-Хороший день для велопрогулки?
+### 4. Запустить стек
 
-Результат:
+```bash
+docker compose up --build
+```
 
-Good Day / Bad Day
+Первый запуск может занять несколько минут: сборка образов, миграции БД, первый цикл collector.
 
-Метрика:
+### 5. Открыть сервисы
 
-Accuracy
-3. Корреляционный анализ
+| Сервис | URL |
+|--------|-----|
+| **UI (Streamlit)** | http://localhost:8501 |
+| **API + Swagger** | http://localhost:8000/docs |
+| **Adminer (БД)** | http://localhost:8080 |
 
-Показать связь:
+Порты можно переопределить через `UI_PORT`, `API_PORT`, `ADMINER_PORT` в `.env`.
 
-Температура ↔ велосипеды
-Дождь ↔ велосипеды
-Ветер ↔ велосипеды
-4. Детекция аномалий
+## API
 
-Находим:
+Основные эндпоинты:
 
-Резкое исчезновение велосипедов
-Необычный спрос
-UI — 3 страницы
-1. Current Status
+| Метод | Путь | Описание |
+|-------|------|----------|
+| `GET` | `/health` | Проверка доступности |
+| `GET` | `/cities` | Список городов |
+| `GET` | `/overview?city=...` | Текущий снимок города |
+| `GET` | `/problem-stations?city=...` | Проблемные станции |
+| `POST` | `/predict` | Прогноз на +1 час |
+| `POST` | `/collect` | Запуск цикла сбора данных |
 
-Показываем:
+Интерактивная документация: http://localhost:8000/docs
 
-KPI карточки
-Available Bikes
-Occupancy
-Temperature
-Rain
-Rideability Score
-рекомендацию
 
-Пример:
 
-🟢 Good day for biking
-карта станций
-таблица станций
-время последнего обновления
-2. Trends & Weather Analytics
+Переобучение модели (опционально, нужен CSV в `data/` и ноутбук baseline):
 
-Показываем:
+```bash
+poetry run python -c "
+from api.model import Predictor, default_artifact_path, project_root
+p = Predictor.from_data_path(project_root() / 'data/bike_weather_spring_2026.csv')
+p.save_artifact(default_artifact_path())
+print('Saved to', default_artifact_path())
+"
+```
 
-Это уже полноценный Data Engineering + ML + Dashboard проект и закрывает практически все критерии.
+
+
